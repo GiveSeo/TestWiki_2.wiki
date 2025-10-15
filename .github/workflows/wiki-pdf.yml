@@ -1,0 +1,52 @@
+name: Build Wiki PDF
+
+on:
+  push:
+    branches:
+      - master  # wiki 저장소의 기본 브랜치 (대부분 master)
+    paths:
+      - '**.md'
+
+permissions:
+  contents: write
+
+jobs:
+  build-pdf:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout wiki repo
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pandoc texlive-xetex texlive-fonts-recommended texlive-lang-korean fonts-unfonts-core
+
+      - name: Combine all markdown files
+        run: |
+          find . -type f -name "*.md" ! -name "combined.md" ! -name "Home.md" | sort | xargs cat > combined.md
+
+      - name: Generate PDF
+        run: |
+          pandoc combined.md -o wiki.pdf \
+            --pdf-engine=xelatex \
+            -V mainfont="UnBatang" \
+            --resource-path=.:./images:./assets
+
+      - name: Update Home.md with PDF link
+        run: |
+          PDF_LINK="[📄 PDF 다운로드](https://github.com/${{ github.repository }}/wiki/wiki.pdf)"
+          if grep -q "PDF 다운로드" Home.md; then
+            sed -i "s|\\[📄 PDF 다운로드\\](.*)|$PDF_LINK|" Home.md
+          else
+            echo -e "\n$PDF_LINK" >> Home.md
+          fi
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add wiki.pdf Home.md
+          git commit -m "Auto update wiki PDF" || echo "No changes to commit"
+          git push
